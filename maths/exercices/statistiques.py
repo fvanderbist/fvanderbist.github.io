@@ -156,7 +156,8 @@ def solve_lottery(v):
         rows[0].append(str(j))
         rows[1].append(pct(q))
         rows[2].append(big(round(1 / q)) if 1 / q >= 100 else fmt(1 / q, 2))
-    title = "Nombre de bons numéros" + (" (hors étoiles)" if len(pools) > 1 else "") + " pour une grille :"
+    title = ("Nombre de bons numéros" + (" (hors étoiles)" if len(pools) > 1 else "")
+             + " pour UNE grille (ne dépend pas du nombre de grilles jouées) :")
     messages += [title, Table(rows),
                  f"Formule (loi hypergéométrique) : P(j bons) = C({k} ; j) · C({n - k} ; {k} − j) / C({n} ; {k})"]
 
@@ -166,7 +167,9 @@ def solve_lottery(v):
     axes.set_xticks(range(k + 1))
     axes.set_xlabel("Nombre de bons numéros" + (" (hors étoiles)" if len(pools) > 1 else ""))
     axes.set_ylabel("Probabilité (échelle logarithmique)")
-    axes.set_title(f"{v['game']} : probabilité pour une grille")
+    plural = 's' if grids > 1 else ''
+    axes.set_title(f"{v['game']}\nJackpot avec {grids} grille{plural} par tirage : 1 chance sur {big(round(total / grids))}"
+                   f"\nRépartition des bons numéros pour UNE grille", fontsize=10)
     for bar, q in zip(bars, probs):
         axes.annotate(pct(q), (bar.get_x() + bar.get_width() / 2, q), ha='center', va='bottom', fontsize=8)
     axes.grid(True, axis='y', alpha=.4)
