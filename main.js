@@ -45,7 +45,11 @@ window.addEventListener("load", () => {
 const VAULT = "vault/";
 const utf8 = new TextEncoder();
 const fromB64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const toB64 = (buf) => {
+  let s = "";
+  for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);   // sans « ... » : pas de limite de taille
+  return btoa(s);
+};
 let vaultKey = null;
 
 async function decryptFile(rel) {
@@ -130,9 +134,51 @@ async function hashSecret() {
   document.getElementById("hash-output").textContent = await hash(input, algorithm);
 }
 
-//------------------------------------------------Copy on click (hash output + code snippets)
+//------------------------------------------------Encrypt / Decrypt tool
+// Format (base64) : sel (16 octets) || IV (12 octets) || texte chiffré + tag GCM
+// Clé : PBKDF2-SHA256, 600 000 itérations -> AES-256-GCM. Tout se passe dans le navigateur.
+const CRYPT_ITERATIONS = 600000;
+
+async function passphraseKey(passphrase, salt, usage) {
+  const base = await crypto.subtle.importKey("raw", utf8.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: CRYPT_ITERATIONS },
+    base, { name: "AES-GCM", length: 256 }, false, [usage]);
+}
+
+async function cryptTool(mode) {
+  const input = document.getElementById("crypt-input").value.trim();
+  const passphrase = document.getElementById("crypt-key").value;
+  const output = document.getElementById("crypt-output");
+  if (!input || !passphrase) {
+    alert("Please enter a text and a passphrase!");
+    return;
+  }
+  output.textContent = "…";
+  try {
+    if (mode === "encrypt") {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await passphraseKey(passphrase, salt, "encrypt");
+      const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, utf8.encode(input)));
+      output.textContent = toB64(new Uint8Array([...salt, ...iv, ...ciphertext]));
+    } else {
+      const data = fromB64(input.replace(/\s/g, ""));
+      if (data.length < 16 + 12 + 16) throw new Error("not an encrypted text");
+      const key = await passphraseKey(passphrase, data.slice(0, 16), "decrypt");
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(16, 28) }, key, data.slice(28));
+      output.textContent = new TextDecoder().decode(plain);
+    }
+  } catch (error) {
+    output.textContent = mode === "decrypt"
+      ? "Unable to decrypt: wrong passphrase or corrupted text."
+      : "Error: " + error.message;
+  }
+}
+
+//------------------------------------------------Copy on click (tool outputs + code snippets)
 document.addEventListener("click", (event) => {
-  const code = event.target.closest("#content-area code, #hash-output");
+  const code = event.target.closest("#content-area code, #hash-output, #crypt-output");
   if (!code || !navigator.clipboard) return;
   navigator.clipboard.writeText(code.innerText.trim()).then(() => {
     code.classList.add("copied");

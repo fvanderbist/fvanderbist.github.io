@@ -110,6 +110,19 @@
                         <code id="hash-output" title="Click to copy"></code>
                     </div>
                 </div>
+                <div class="tile tile-wide hash-card">
+                    <span class="tile-icon tile-icon-fa" style="--c:#15803d"><i class="fa-solid fa-key"></i></span>
+                    <div class="hash-body">
+                        <strong>Encrypt / Decrypt <small class="muted">AES-256-GCM, key derived from a passphrase</small></strong>
+                        <textarea id="crypt-input" rows="3" placeholder="Text to encrypt, or encrypted text to decrypt"></textarea>
+                        <form class="hash-form" onsubmit="return false;">
+                            <input type="password" id="crypt-key" placeholder="Passphrase" autocomplete="off">
+                            <button type="button" onclick="cryptTool('encrypt')">Encrypt</button>
+                            <button type="button" onclick="cryptTool('decrypt')">Decrypt</button>
+                        </form>
+                        <code id="crypt-output" title="Click to copy"></code>
+                    </div>
+                </div>
             </div>
         </section>
     </main>
