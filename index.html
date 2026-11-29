@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="styles.css">
+    <title>How to?</title>
+</head>
+
+<body>
+    <header class="hero">
+        <div class="ip-container">
+            <p id="date-time" class="hero-date"></p>
+            <h1 class="hero-label">Your IP Address is</h1>
+            <p id="ip-address" class="hero-ip">…</p>
+        </div>
+        <div id="info-box">
+            <p id="latency-status">Latency: Checking...</p>
+            <p id="connection-type">Connection Type: Checking...</p>
+            <p id="downlink-speed">Downlink Speed: Checking...</p>
+            <p id="effective-connection-type">Effective Connection Type: Checking...</p>
+        </div>
+    </header>
+
+    <div id="login-screen">
+        <div class="login-card">
+            <i class="fa-solid fa-lock"></i>
+            <h2>Enter Secret Code</h2>
+            <form onsubmit="checkSecret(); return false;">
+                <input type="password" id="secret-input" placeholder="Passphrase" autocomplete="current-password" autofocus>
+                <button type="submit">Submit</button>
+            </form>
+        </div>
+    </div>
+
+    <main id="secure-area">
+        <section>
+            <h2 class="section-title">Cheat sheets</h2>
+            <div class="grid">
+                <button class="tile" data-src="linux.html" data-title="Linux">
+                    <span class="tile-icon"><img src="pictures/linux.png" alt=""></span>
+                    <span class="tile-text"><strong>Linux</strong><small>Shell, réseau</small></span>
+                </button>
+                <button class="tile" data-src="certificate.html" data-title="Certificates">
+                    <span class="tile-icon"><img src="pictures/certificates.png" alt=""></span>
+                    <span class="tile-text"><strong>Certificates</strong><small>openssl, ssh-keygen, curl, nmap</small></span>
+                </button>
+                <button class="tile" data-src="helm.html" data-title="Helm">
+                    <span class="tile-icon"><img src="pictures/helm.png" alt=""></span>
+                    <span class="tile-text"><strong>Helm</strong><small>Charts &amp; releases</small></span>
+                </button>
+                <button class="tile" data-src="istio.html" data-title="Istio">
+                    <span class="tile-icon"><img src="pictures/istio.png" alt=""></span>
+                    <span class="tile-text"><strong>Istio</strong><small>Service mesh</small></span>
+                </button>
+                <button class="tile" data-src="kubernetes.html" data-title="Kubernetes">
+                    <span class="tile-icon"><img src="pictures/kube.png" alt=""></span>
+                    <span class="tile-text"><strong>Kubernetes</strong><small>kubectl, Redis, Ingress</small></span>
+                </button>
+                <button class="tile" data-src="mongodb.html" data-title="MongoDB">
+                    <span class="tile-icon"><img src="pictures/mongodb.webp" alt=""></span>
+                    <span class="tile-text"><strong>MongoDB</strong><small>mongosh</small></span>
+                </button>
+                <button class="tile" data-src="postgresql.html" data-title="PostgreSQL">
+                    <span class="tile-icon"><img src="pictures/postgre.png" alt=""></span>
+                    <span class="tile-text"><strong>PostgreSQL</strong><small>psql</small></span>
+                </button>
+                <button class="tile" data-src="bashScripts.html" data-title="Bash scripts">
+                    <span class="tile-icon"><img src="pictures/bash.png" alt=""></span>
+                    <span class="tile-text"><strong>Bash scripts</strong><small>Certificats, kubernetes, logs</small></span>
+                </button>
+                <button class="tile" data-src="pythonScripts.html" data-title="Python scripts">
+                    <span class="tile-icon"><img src="pictures/python.svg" alt=""></span>
+                    <span class="tile-text"><strong>Python scripts</strong><small>Secrets, keystore, truststore</small></span>
+                </button>
+            </div>
+        </section>
+
+        <section>
+            <h2 class="section-title">Outils</h2>
+            <div class="grid">
+                <a class="tile" href="maths/">
+                    <span class="tile-icon tile-icon-fa" style="--c:#2563eb"><i class="fa-solid fa-square-root-variable"></i></span>
+                    <span class="tile-text"><strong>Exercices de maths</strong><small>Algèbre, fonctions, géométrie…</small></span>
+                    <i class="fa-solid fa-arrow-right tile-arrow"></i>
+                </a>
+                <a class="tile" href="https://github.com/fvanderbist/WSLtools" target="_blank" rel="noopener">
+                    <span class="tile-icon tile-icon-fa" style="--c:#24292f"><i class="fab fa-github"></i></span>
+                    <span class="tile-text"><strong>WSLtools</strong><small>Scripts bash &amp; Python utiles</small></span>
+                    <i class="fa-solid fa-arrow-up-right-from-square tile-arrow"></i>
+                </a>
+                <div class="tile tile-wide hash-card">
+                    <span class="tile-icon tile-icon-fa" style="--c:#b91c1c"><i class="fa-solid fa-hashtag"></i></span>
+                    <div class="hash-body">
+                        <strong>Hash generator</strong>
+                        <form class="hash-form" onsubmit="hashSecret(); return false;">
+                            <input type="text" id="input-secret" placeholder="Text to hash">
+                            <select id="sha-algorithm">
+                                <option value="SHA-1">SHA-1</option>
+                                <option value="SHA-256" selected>SHA-256</option>
+                                <option value="SHA-384">SHA-384</option>
+                                <option value="SHA-512">SHA-512</option>
+                            </select>
+                            <button type="submit">Hash</button>
+                        </form>
+                        <code id="hash-output" title="Click to copy"></code>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal content panel -->
+    <div id="content-overlay" hidden>
+        <div id="content-panel" role="dialog" aria-modal="true" aria-labelledby="content-title">
+            <div class="panel-header">
+                <h2 id="content-title"></h2>
+                <button id="content-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="content-area"></div>
+        </div>
+    </div>
+
+    <script src="main.js"></script>
+</body>
+
+</html>
