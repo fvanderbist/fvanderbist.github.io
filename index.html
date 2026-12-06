@@ -19,10 +19,12 @@
             <p id="ip-address" class="hero-ip">…</p>
         </div>
         <div id="info-box">
-            <p id="latency-status">Latency: Checking...</p>
-            <p id="connection-type">Connection Type: Checking...</p>
-            <p id="downlink-speed">Downlink Speed: Checking...</p>
-            <p id="effective-connection-type">Effective Connection Type: Checking...</p>
+            <p id="latency-status" title="Round-trip time to the nearest Cloudflare server (median of 5)">Latency: checking…</p>
+            <p id="ip-versions" title="Which IP versions can reach the Internet from this network">IP: checking…</p>
+            <p class="speed-line">
+                <button id="speed-test" type="button" title="Downloads up to 10 MB from speed.cloudflare.com">Speed test</button>
+                <span id="speed-result"></span>
+            </p>
         </div>
     </header>
 

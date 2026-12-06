@@ -1,30 +1,123 @@
 //------------------------------------------------IP
-fetch('https://api.ipify.org?format=json')
-  .then(response => response.json())
-  .then(data => { document.getElementById('ip-address').textContent = data.ip; })
-  .catch(error => console.error('Error fetching IP address:', error));
+// Plusieurs services, essayés dans l'ordre : si l'un est bloqué (bloqueur de pub, réseau filtré) ou en panne,
+// on passe au suivant. icanhazip est géré par Cloudflare : autre société qu'ipify.
+const IP_SERVICES = [
+  { url: "https://api.ipify.org?format=json", parse: async (r) => (await r.json()).ip },
+  { url: "https://ipv4.icanhazip.com", parse: async (r) => (await r.text()).trim() },
+  { url: "https://icanhazip.com", parse: async (r) => (await r.text()).trim() },   // IPv6 si pas d'IPv4
+];
+const IP_TIMEOUT_MS = 4000;
+
+async function showIpAddress() {
+  const target = document.getElementById("ip-address");
+  for (const { url, parse } of IP_SERVICES) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(IP_TIMEOUT_MS), cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const ip = await parse(response);
+      if (!/^[0-9a-f.:]+$/i.test(ip)) throw new Error(`unexpected answer: ${ip.slice(0, 40)}`);
+      target.textContent = ip;
+      target.classList.toggle("ipv6", ip.includes(":"));
+      return;
+    } catch (error) {
+      console.warn(`IP service ${url} failed:`, error.message);
+    }
+  }
+  target.textContent = "unavailable";
+  target.title = "All IP services failed: ad blocker or filtered network?";
+  target.classList.add("ip-unavailable");
+}
+showIpAddress();
 
 //------------------------------------------------Network
-async function measureLatency() {
+// Mesures réelles vers Cloudflare (CORS + Timing-Allow-Origin autorisés), au lieu de navigator.connection
+// qui n'est qu'une estimation plafonnée par Chrome et absente de Firefox / Safari.
+const CF_DOWN = "https://speed.cloudflare.com/__down";
+const setText = (id, text) => { document.getElementById(id).textContent = text; };
+const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+// Une requête vide ; renvoie le temps réseau pur (requête -> premier octet), sans DNS / TCP / TLS
+async function pingOnce() {
+  const url = `${CF_DOWN}?bytes=0&r=${Math.random().toString(36).slice(2)}`;
   const start = performance.now();
-  await fetch("https://www.google.com", { mode: "no-cors" });
-  const latency = Math.round(performance.now() - start);
-  document.getElementById("latency-status").innerText = `Latency: ${latency} ms`;
+  await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+  const total = performance.now() - start;
+  const entry = performance.getEntriesByName(url).pop();
+  const network = entry && entry.responseStart > 0 ? entry.responseStart - entry.requestStart : 0;
+  return network > 0 ? network : total;     // repli si le navigateur ne donne pas le détail
 }
 
-function checkNetworkInfo() {
-  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-  const set = (id, text) => { document.getElementById(id).innerText = text; };
-  if (connection) {
-    set("connection-type", `Connection Type: ${connection.type || 'Unknown'}`);
-    set("downlink-speed", `Downlink Speed: ${connection.downlink} Mbps`);
-    set("effective-connection-type", `Effective Connection Type: ${connection.effectiveType}`);
-  } else {
-    set("connection-type", "Connection Type: Not available");
-    set("downlink-speed", "Downlink Speed: Not available");
-    set("effective-connection-type", "Effective Connection Type: Not available");
+async function measureLatency() {
+  try {
+    await pingOnce();                         // échauffement : DNS, connexion, TLS
+    const samples = [];
+    for (let i = 0; i < 5; i++) samples.push(await pingOnce());
+    const med = median(samples);
+    const jitter = median(samples.map((x) => Math.abs(x - med)));
+    setText("latency-status", `Latency: ${Math.round(med)} ms (±${Math.round(jitter)} ms)`);
+  } catch (error) {
+    console.warn("Latency measurement failed:", error.message);
+    setText("latency-status", "Latency: unavailable");
   }
 }
+
+// IPv4 / IPv6 : ipv4.icanhazip.com n'a qu'une adresse IPv4, ipv6.icanhazip.com qu'une adresse IPv6
+async function checkIpVersions() {
+  const reachable = async (url) => {
+    try {
+      return (await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4000) })).ok;
+    } catch {
+      return false;
+    }
+  };
+  const [v4, v6] = await Promise.all([reachable("https://ipv4.icanhazip.com"), reachable("https://ipv6.icanhazip.com")]);
+  setText("ip-versions", "IP: " + (v4 && v6 ? "IPv4 + IPv6" : v4 ? "IPv4 only" : v6 ? "IPv6 only" : "unknown"));
+}
+
+// Test de débit à la demande : télécharge jusqu'à 10 Mo, 10 s maximum.
+// Le chronomètre démarre au premier octet reçu, pour ne pas compter la latence.
+const SPEED_BYTES = 10_000_000;
+const SPEED_MAX_MS = 10_000;
+
+async function speedTest() {
+  const button = document.getElementById("speed-test");
+  button.disabled = true;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SPEED_MAX_MS);
+  let received = 0, firstByte = 0;
+  try {
+    const response = await fetch(`${CF_DOWN}?bytes=${SPEED_BYTES}&r=${Math.random()}`,
+                                 { cache: "no-store", signal: controller.signal });
+    const reader = response.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!firstByte) firstByte = performance.now();
+        received += value.length;
+        setText("speed-result", `${Math.round(100 * received / SPEED_BYTES)} %`);
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") throw error;   // délai dépassé : on calcule sur ce qui est arrivé
+    }
+    const seconds = (performance.now() - firstByte) / 1000;
+    if (!firstByte || received < 100_000 || seconds <= 0) throw new Error("not enough data received");
+    const mbps = received * 8 / seconds / 1e6;
+    setText("speed-result", `↓ ${mbps >= 100 ? Math.round(mbps) : mbps.toFixed(1)} Mbps`);
+  } catch (error) {
+    console.warn("Speed test failed:", error.message);
+    setText("speed-result", "failed");
+  } finally {
+    clearTimeout(timer);
+    button.disabled = false;
+    button.textContent = "Retest";
+  }
+}
+document.getElementById("speed-test").addEventListener("click", speedTest);
 
 //------------------------------------------------Date
 function clock() {
@@ -35,8 +128,8 @@ function clock() {
 }
 
 window.addEventListener("load", () => {
-  checkNetworkInfo();
   measureLatency();
+  checkIpVersions();
   clock();
   setInterval(clock, 1000);
 });
