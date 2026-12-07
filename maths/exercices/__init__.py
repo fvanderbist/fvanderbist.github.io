@@ -2,7 +2,7 @@
 
 Pour ajouter un exercice : écrire sa fonction `solve` et l'ajouter à la liste EXERCISES du module
 de son domaine. Il apparaît alors automatiquement dans la console (calculs.py) et sur le web (calculs_forweb.py)."""
-from . import algebre, fonctions, geometrie, statistiques, trigonometrie
+from . import algebre, fonctions, geometrie, statistiques, suites, trigonometrie
 from .commun import Exercise, Field, Table, has_graph
 
 # ordre d'affichage des domaines
@@ -11,6 +11,7 @@ DOMAINS = {
     "Fonctions": fonctions.EXERCISES,
     "Géométrie analytique": geometrie.EXERCISES,
     "Trigonométrie": trigonometrie.EXERCISES,
+    "Suites": suites.EXERCISES,
     "Statistiques": statistiques.EXERCISES,
 }
 
