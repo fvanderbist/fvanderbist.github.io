@@ -5,7 +5,9 @@
 const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
 const $ = (selector) => document.querySelector(selector);
 
+let pyodide;                 // interpréteur Python (Pyodide)
 let bridge;                  // module Python bridge.py
+const loadedPackages = new Set(["numpy", "matplotlib"]);
 let catalogue = [];          // [{domain, exercises: [{key, title, level, help, fields}]}]
 const exercises = {};        // key -> exercice
 const domainOf = {};         // key -> domaine
@@ -34,7 +36,7 @@ async function boot() {
   const status = $("#status");
   try {
     status.textContent = "Chargement de Python…";
-    const pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
+    pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
 
     status.textContent = "Chargement de numpy et matplotlib…";
     await pyodide.loadPackage(["numpy", "matplotlib"]);
@@ -171,10 +173,19 @@ function calculate(updateUrl = true) {
   }
   const button = $("#calc");
   button.disabled = true;
-  button.textContent = "Calcul…";
-  setTimeout(() => {          // laisse le navigateur afficher « Calcul… » avant le calcul Python
+  const exercise = current;
+  (async () => {
     try {
-      showResults(JSON.parse(bridge.run(current.key, JSON.stringify(raw))));
+      // paquets propres à cet exercice (ex. sympy) : téléchargés une seule fois, à la première utilisation
+      const missing = (exercise.packages || []).filter((name) => !loadedPackages.has(name));
+      if (missing.length) {
+        button.textContent = `Chargement de ${missing.join(", ")}…`;
+        await pyodide.loadPackage(missing);
+        missing.forEach((name) => loadedPackages.add(name));
+      }
+      button.textContent = "Calcul…";
+      await new Promise((resolve) => setTimeout(resolve, 20));   // laisse le navigateur afficher « Calcul… »
+      showResults(JSON.parse(bridge.run(exercise.key, JSON.stringify(raw))));
     } catch (error) {
       console.error(error);
       showResults({ error: "Erreur inattendue pendant le calcul : " + error.message.split("\n").slice(-2).join(" ") });
@@ -182,7 +193,7 @@ function calculate(updateUrl = true) {
       button.disabled = false;
       button.textContent = "Calculer";
     }
-  }, 20);
+  })();
 }
 
 $("#form").addEventListener("submit", (event) => {

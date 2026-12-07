@@ -16,7 +16,7 @@ def catalogue():
     """Liste des domaines et exercices (avec leurs champs) au format JSON, pour construire la page."""
     return json.dumps([
         {"domain": domain, "exercises": [
-            {"key": e.key, "title": e.title, "level": e.level, "help": e.help,
+            {"key": e.key, "title": e.title, "level": e.level, "help": e.help, "packages": list(e.packages),
              "fields": [{"name": f.name, "label": f.label, "placeholder": f.placeholder,
                          "required": f.required, "options": f.options} for f in e.fields]}
             for e in exercises]}

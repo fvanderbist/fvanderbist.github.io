@@ -1,4 +1,5 @@
 """Suites : suites arithmétiques et géométriques (définition, raison, terme général, somme, variations, limite)."""
+import re
 from fractions import Fraction
 
 import matplotlib.pyplot as plt
@@ -92,7 +93,8 @@ def geometric_results(start, first, q, target):
     messages = [
         f"Définition : chaque terme s'obtient en MULTIPLIANT le précédent par la même raison q : {u('n+1')} = q·{u('n')}.",
         f"Raison : q = {fmt_q(q)}",
-        f"Terme général : {u('n')} = {u(start)}·q^{exp_label} = {paren(first)}·{paren(q)}^{exp_label}",
+        f"Terme général : {u('n')} = {u(start)}·q^{exp_label} = "
+        f"{'' if first == 1 else '-' if first == -1 else paren(first) + '·'}{paren(q)}^{exp_label}",
         f"Terme d'indice {target} : {u(target)} = {paren(first)}·{paren(q)}^{exponent} = {fmt_q(value)}"
         + (f" ≈ {fmt(value)}" if "/" in fmt_q(value) else ""),
     ]
@@ -275,6 +277,162 @@ def solve_two_terms(v):
     return messages
 
 
+################### exercice 3 : suite définie par une formule (SymPy) ###################
+
+# mots autorisés dans une formule : tout le reste est refusé avant toute interprétation
+FORMULA_WORDS = {"n", "sqrt", "ln", "log", "exp", "sin", "cos", "tan", "pi", "e", "factorial"}
+
+
+def parse_formula(text):
+    """Vérifie la formule saisie (caractères et mots autorisés) ; l'analyse est faite par SymPy dans solve_formula."""
+    t = text.strip().replace("·", "*").replace("×", "*").replace("²", "^2").replace("³", "^3")
+    t = re.sub(r"(\d),(\d)", r"\1.\2", t)          # virgule décimale : 2,5 -> 2.5
+    if len(t) > 200:
+        raise ValueError("Formule trop longue (200 caractères au plus)")
+    if not re.fullmatch(r"[0-9a-zA-Z+\-*/^().!\s]+", t):
+        raise ValueError("Caractères permis : chiffres, n, + - * / ^ ( ) ! (ex. 5^n ; (n+1)*n ; 1/n)")
+    for word in re.findall(r"[a-zA-Z]+", t):
+        if word not in FORMULA_WORDS:
+            raise ValueError(f"« {word} » inconnu. Permis : n, sqrt, ln, exp, sin, cos, tan, pi, e, n!")
+    return t
+
+
+def solve_formula(v):
+    try:
+        import sympy as sp
+        from sympy.parsing.sympy_parser import (convert_xor, factorial_notation,
+                                                implicit_multiplication_application, parse_expr,
+                                                rationalize, standard_transformations)
+    except ImportError:
+        raise ValueError("Cet exercice nécessite SymPy (pip install sympy).") from None
+
+    n = sp.Symbol("n", integer=True, nonnegative=True)
+    # rationalize : 0.5 devient 1/2 (calculs exacts) ; implicit_multiplication : 3n = 3*n ; convert_xor : ^ = puissance
+    transformations = standard_transformations + (implicit_multiplication_application, convert_xor,
+                                                  factorial_notation, rationalize)
+    try:
+        expr = parse_expr(v["formula"], local_dict={"n": n, "e": sp.E, "pi": sp.pi, "ln": sp.log, "log": sp.log},
+                          transformations=transformations)
+    except Exception:
+        raise ValueError("Formule illisible : vérifie les parenthèses et les opérations (ex. 3*n - 2 ; 2^n/n).") from None
+    if not isinstance(expr, sp.Expr) or expr.free_symbols - {n}:
+        raise ValueError("La formule ne doit contenir que la variable n.")
+    start = v["start"]
+    target = v["target"] if v["target"] is not None else start + 9
+
+    def show(e):
+        """Expression SymPy -> texte lisible : n^2 + n, 3·2^n, √(n + 1)..."""
+        text = sp.sstr(e).replace("**", "^").replace("*", "·").replace("sqrt(", "√(").replace("log(", "ln(")
+        text = re.sub(r"factorial\(n\)", "n!", text)
+        text = re.sub(r"factorial\(([^()]*)\)", r"(\1)!", text)
+        return re.sub(r"\bE\b", "e", text)
+
+    def equals(e):
+        """' = expression' si elle est assez courte pour aider l'élève, sinon rien (on dira juste qu'elle dépend de n)."""
+        text = show(e)
+        return f" = {text}" if len(text) <= 50 else ""
+
+    def value(e):
+        """Valeur exacte (fraction si rationnelle) + valeur approchée sinon."""
+        e = sp.nsimplify(e) if e.is_Float else e
+        if e.is_Rational:
+            return fmt_q(Fraction(int(e.p), int(e.q)))
+        return f"{show(e)} ≈ {fmt(float(e))}"
+
+    def term(k):
+        t = sp.simplify(expr.subs(n, k))
+        if t.has(sp.zoo, sp.nan, sp.oo, -sp.oo) or t.is_real is False:
+            raise ValueError(f"{u(k)} n'est pas défini (division par 0, racine ou logarithme d'un négatif…). "
+                             + ("Choisis « Premier terme u₁ »." if k == 0 else "Change la formule ou le premier indice."))
+        return t
+
+    terms = [term(k) for k in range(start, start + 8)]
+    messages = [f"{u('n')} = {show(expr)}",
+                Table([["n"] + [str(start + i) for i in range(8)], [u("n")] + [value(t) for t in terms]])]
+
+    # arithmétique : uₙ₊₁ - uₙ ne dépend pas de n
+    diff = sp.simplify(expr.subs(n, n + 1) - expr)
+    arithmetic = not diff.has(n)
+    messages.append(f"Différence : {u('n+1')} - {u('n')}{equals(diff)}"
+                    + (f" : ne dépend pas de n, la suite est ARITHMÉTIQUE de raison r = {value(diff)}." if arithmetic
+                       else " : dépend de n, la suite n'est pas arithmétique."))
+
+    # géométrique : uₙ₊₁ / uₙ ne dépend pas de n (et aucun terme nul)
+    geometric = False
+    if any(t == 0 for t in terms):
+        messages.append("Un terme est nul : la suite n'est pas géométrique (on ne peut pas diviser par uₙ).")
+    else:
+        ratio = sp.simplify(sp.powsimp(expr.subs(n, n + 1) / expr, force=True))
+        geometric = not ratio.has(n) and ratio != 0
+        messages.append(f"Quotient : {u('n+1')} / {u('n')}{equals(ratio)}"
+                        + (f" : ne dépend pas de n, la suite est GÉOMÉTRIQUE de raison q = {value(ratio)}." if geometric
+                           else " : dépend de n, la suite n'est pas géométrique."))
+
+    first = terms[0]
+    exact = lambda e: Fraction(int(e.p), int(e.q))
+    if arithmetic and geometric:
+        messages.append("Suite constante : arithmétique (r = 0) et géométrique (q = 1).")
+    if arithmetic and diff.is_Rational and first.is_Rational:
+        messages += arithmetic_results(start, exact(first), exact(diff), target)
+        limit = None
+    elif geometric and ratio.is_Rational and first.is_Rational:
+        messages += geometric_results(start, exact(first), exact(ratio), target)
+        limit = None
+    else:
+        limit = sp.limit(expr, n, sp.oo)
+        messages.append("Limite quand n → +∞ : " + describe_limit(sp, expr, n, limit, show, value))
+
+    draw_formula(sp, expr, n, start, max(target, start + 9), limit)
+    return messages
+
+
+def describe_limit(sp, expr, n, limit, show, value):
+    if limit == sp.oo:
+        return "+∞ : la suite diverge vers +∞."
+    if limit == -sp.oo:
+        return "-∞ : la suite diverge vers -∞."
+    if isinstance(limit, sp.AccumBounds):
+        return f"pas de limite : les termes oscillent entre {value(limit.min)} et {value(limit.max)} (la suite diverge)."
+    if limit.is_number and limit.is_real and limit.is_finite:
+        return f"la suite converge vers {value(limit)}."
+    # nan / zoo : SymPy ne conclut pas (souvent un signe alterné comme (-1)ⁿ) -> vérification sur de grands indices
+    try:
+        big = [float(expr.subs(n, k)) for k in (1000, 1001, 2000, 2001)]
+    except (TypeError, OverflowError):
+        return "non déterminée automatiquement (les termes deviennent trop grands pour être évalués)."
+    if big[0] * big[1] < 0 and big[2] * big[3] < 0:
+        growing = abs(big[2]) > 2 * abs(big[0]) + 1e-9
+        return ("pas de limite : le signe alterne et les termes grandissent en valeur absolue (la suite diverge)."
+                if growing else "pas de limite : les termes oscillent sans se stabiliser (la suite diverge).")
+    return "non déterminée automatiquement."
+
+
+def draw_formula(sp, expr, n, start, last, limit):
+    last = min(last, start + 39)
+    ns = list(range(start, last + 1))
+    values = []
+    for k in ns:
+        try:
+            values.append(float(expr.subs(n, k)))
+        except (TypeError, OverflowError):
+            break
+    ns = ns[:len(values)]
+    plt.axhline(0, color='black', linewidth=1)
+    plt.scatter(ns, values, color='#2563eb', zorder=5, label="uₙ")
+    if limit is not None and not isinstance(limit, sp.AccumBounds) and limit.is_real and limit.is_finite:
+        plt.axhline(float(limit), color='red', linestyle='--', label=f"limite = {fmt(float(limit))}")
+    if values and all(x > 0 for x in values) and max(values) / min(values) > 1e4:
+        plt.yscale('log')
+        plt.ylabel("uₙ (échelle logarithmique)")
+    else:
+        plt.ylabel("uₙ")
+    plt.gca().xaxis.set_major_locator(MaxNLocator(integer=True))
+    plt.xlabel("n")
+    plt.title("Points (n ; uₙ)")
+    plt.legend()
+    plt.grid(True, alpha=.4)
+
+
 ################### catalogue ###################
 
 START_OPTIONS = ["Premier terme u₁", "Premier terme u₀"]
@@ -302,4 +460,12 @@ EXERCISES = [
     ], with_start(solve_two_terms),
         "Ex. : u₂ = 12 et u₅ = 96 dans une suite géométrique : q³ = 8 donc q = 2. "
         "En déduit ensuite le premier terme, le terme général, la somme, les variations et la limite."),
+    Exercise("suite-formule", "Suite définie par une formule", "5e-6e", [
+        Field("formula", "uₙ =", parse_formula, "(n+1)*n"),
+        Field("start", "Indice du premier terme", options=START_OPTIONS),
+        Field("target", "Calculer jusqu'au terme d'indice n =", parse_index, "10", required=False),
+    ], with_start(solve_formula),
+        "Entre n'importe quelle formule en n (ex. 5^n ; 3n - 2 ; 1/n ; (-1)^n ; (1 + 1/n)^n ; sqrt(n) ; n!). "
+        "Teste si la suite est arithmétique ou géométrique, donne la raison et la limite quand n → +∞.",
+        packages=("sympy",)),
 ]

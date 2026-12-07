@@ -44,6 +44,7 @@ class Exercise:
     fields: list
     solve: Callable     # dict des valeurs -> liste de résultats (str ou Table) ; dessine sur la figure courante
     help: str = ""
+    packages: tuple = ()    # paquets Pyodide supplémentaires (ex. ("sympy",)), chargés à la 1re utilisation
 
 @dataclass
 class Table:
